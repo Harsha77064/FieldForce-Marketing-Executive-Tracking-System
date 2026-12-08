@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/visit.dart';
-import '../services/mock_data.dart';
+import '../services/session_store.dart';
 import '../services/visit_store.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
@@ -21,10 +21,10 @@ class VisitDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // ValueListenableBuilder rebuilds its builder() whenever the store changes.
-    return ValueListenableBuilder<List<Visit>>(
-      valueListenable: VisitStore.instance.visits,
-      builder: (context, _, _) {
+    // ListenableBuilder rebuilds its builder() whenever the store changes.
+    return ListenableBuilder(
+      listenable: VisitStore.instance.visits,
+      builder: (context, _) {
         final visit = VisitStore.instance.byId(visitId);
         if (visit == null) {
           return const Scaffold(body: Center(child: Text('Visit not found')));
@@ -123,7 +123,7 @@ class _SummaryCard extends StatelessWidget {
       if (visit.orderValue != null) formatRupees(visit.orderValue!),
     ].join(' · ');
     final line2 = [
-      visit.timeLabel,
+      formatWhen(visit.createdAt),
       if (visit.location.isNotEmpty) visit.location,
     ].join(' · ');
 
@@ -234,7 +234,7 @@ class _CommentBox extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Comment from ${MockData.employee.teamLead} (Team Lead)',
+            'Comment from ${SessionStore.instance.current.teamLead} (Team Lead)',
             style: const TextStyle(
               color: AppColors.correction,
               fontSize: 13,
@@ -305,7 +305,7 @@ class _HistoryCard extends StatelessWidget {
                           Text(
                             [
                               e.by,
-                              e.time,
+                              formatWhen(e.time, withTime: true),
                               if (e.note != null) e.note!,
                             ].join(' · '),
                             style: const TextStyle(

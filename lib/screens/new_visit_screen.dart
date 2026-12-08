@@ -1,9 +1,9 @@
 import 'package:flutter/services.dart'; // for FilteringTextInputFormatter
 import 'package:material_ui/material_ui.dart';
 
+import '../data/repository.dart';
 import '../models/visit.dart';
 import '../services/device_service.dart';
-import '../services/mock_data.dart';
 import '../services/visit_store.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
@@ -30,10 +30,11 @@ class _NewVisitScreenState extends State<NewVisitScreen> with LocationLoader {
   final _orderCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
 
-  String _outletType = MockData.outletTypes.first;
-  String _purpose = MockData.purposes.first;
+  String _outletType = outletTypes.first;
+  String _purpose = visitPurposes.first;
   List<VisitPhoto> _photos = [];
   bool _showPhotoError = false;
+  bool _saving = false; // waiting for the server
 
   // When the form was opened = the visit's auto-tagged time.
   final DateTime _openedAt = DateTime.now();
@@ -58,10 +59,10 @@ class _NewVisitScreenState extends State<NewVisitScreen> with LocationLoader {
       _contactCtrl.text = v.contactPerson;
       _orderCtrl.text = v.orderValue?.toString() ?? '';
       _notesCtrl.text = v.notes;
-      if (MockData.outletTypes.contains(v.outletType)) {
+      if (outletTypes.contains(v.outletType)) {
         _outletType = v.outletType;
       }
-      if (MockData.purposes.contains(v.purpose)) {
+      if (visitPurposes.contains(v.purpose)) {
         _purpose = v.purpose;
       }
       _photos = List.of(v.photos);
@@ -91,84 +92,24 @@ class _NewVisitScreenState extends State<NewVisitScreen> with LocationLoader {
 
   void _removePhoto(int index) => setState(() => _photos.removeAt(index));
 
-  /// Build a Visit object from what is typed in the form.
-  Visit _buildVisit(VisitStatus status) {
-    final now = DateTime.now();
-    final nowLabel = 'Today ${formatTime(now)}';
-    final old = widget.editing;
-    final gpsNote = geo == null ? null : 'GPS verified';
-
-    final event = VisitEvent(
-      title: switch (status) {
-        VisitStatus.draft => 'Saved as draft',
-        _ when old != null && old.status == VisitStatus.correction =>
-          'Resubmitted for approval',
-        _ => 'Submitted for approval',
-      },
-      by: 'You',
-      time: nowLabel,
-      status: status == VisitStatus.draft ? null : VisitStatus.pending,
-      note: old == null ? null : gpsNote, // a draft that just got its location
-    );
-
+  /// What is typed in the form, ready to send.
+  VisitInput _input({required bool submit}) => VisitInput(
+    id: widget.editing?.id,
+    submit: submit,
+    outletName: _nameCtrl.text.trim(),
+    outletType: _outletType,
+    purpose: _purpose,
+    contactPerson: _contactCtrl.text.trim(),
+    notes: _notesCtrl.text.trim(),
     // Order value: empty text -> null, otherwise a number
-    final order = int.tryParse(_orderCtrl.text.replaceAll(',', ''));
-    final name = _nameCtrl.text.trim().isEmpty
-        ? 'Untitled outlet'
-        : _nameCtrl.text.trim();
+    orderValue: int.tryParse(_orderCtrl.text),
+    geo: geo,
+    photos: List.of(_photos),
+  );
 
-    if (old != null) {
-      // Editing: keep id and time, change the rest, add a history entry on top.
-      return old.copyWith(
-        outletName: name,
-        area: geo?.place, // null = keep the old value
-        location: geo?.address,
-        geo: geo,
-        outletType: _outletType,
-        purpose: _purpose,
-        contactPerson: _contactCtrl.text.trim(),
-        notes: _notesCtrl.text.trim(),
-        photos: List.of(_photos),
-        orderValue: order,
-        clearOrderValue: order == null,
-        status: status,
-        clearComment:
-            status == VisitStatus.pending, // comment handled -> remove it
-        history: [event, ...old.history],
-      );
-    }
-
-    final openedLabel = 'Today ${formatTime(_openedAt)}';
-    return Visit(
-      id: VisitStore.instance.newId(),
-      outletName: name,
-      area: geo?.place ?? '',
-      outletType: _outletType,
-      status: status,
-      timeLabel: openedLabel,
-      location: geo?.address ?? '',
-      geo: geo,
-      purpose: _purpose,
-      contactPerson: _contactCtrl.text.trim(),
-      notes: _notesCtrl.text.trim(),
-      photos: List.of(_photos),
-      orderValue: order,
-      history: [
-        if (status != VisitStatus.draft) event,
-        VisitEvent(
-          title: 'Visit created',
-          by: 'You',
-          time: openedLabel,
-          note: gpsNote,
-        ),
-      ],
-    );
-  }
-
-  void _save(VisitStatus status) {
-    final isSubmit = status == VisitStatus.pending;
-
-    if (isSubmit) {
+  Future<void> _save({required bool submit}) async {
+    if (_saving) return;
+    if (submit) {
       // validate() runs every field's validator and shows red error text.
       final fieldsOk = _formKey.currentState!.validate();
       final photosOk = _photos.length >= _minPhotos;
@@ -189,20 +130,25 @@ class _NewVisitScreenState extends State<NewVisitScreen> with LocationLoader {
       return;
     }
 
-    final visit = _buildVisit(status);
-    final store = VisitStore.instance;
-    _isEditing ? store.update(visit) : store.add(visit);
-
-    // Close the form and show a message on the screen underneath.
     final messenger = ScaffoldMessenger.of(context);
-    Navigator.of(context).pop();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          isSubmit ? 'Visit ${visit.id} sent to your Team Lead' : 'Draft saved',
+    setState(() => _saving = true);
+    try {
+      final visit = await VisitStore.instance.save(_input(submit: submit));
+      if (!mounted) return;
+      // Close the form and show a message on the screen underneath.
+      Navigator.of(context).pop();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            submit ? 'Visit ${visit.id} sent to your Team Lead' : 'Draft saved',
+          ),
         ),
-      ),
-    );
+      );
+    } catch (e) {
+      // Not saved: stay on the form so nothing typed is lost.
+      if (mounted) setState(() => _saving = false);
+      messenger.showSnackBar(SnackBar(content: Text(errorMessage(e))));
+    }
   }
 
   @override
@@ -229,7 +175,8 @@ class _NewVisitScreenState extends State<NewVisitScreen> with LocationLoader {
                         ? locationError ?? 'Finding your location…'
                         : 'Auto-tagged: ${formatTime(_openedAt)} · '
                               '${geo!.place} (± ${geo!.accuracy} m)')
-                  : 'Auto-tagged: ${widget.editing!.timeLabel} · '
+                  : 'Auto-tagged: '
+                        '${formatWhen(widget.editing!.createdAt, withTime: true)} · '
                         '${widget.editing!.location}',
               onRetry: locationError == null ? null : loadLocation,
             ),
@@ -256,7 +203,7 @@ class _NewVisitScreenState extends State<NewVisitScreen> with LocationLoader {
                   child: _Dropdown(
                     label: 'Outlet type',
                     value: _outletType,
-                    options: MockData.outletTypes,
+                    options: outletTypes,
                     onChanged: (v) => setState(() => _outletType = v),
                   ),
                 ),
@@ -265,7 +212,7 @@ class _NewVisitScreenState extends State<NewVisitScreen> with LocationLoader {
                   child: _Dropdown(
                     label: 'Purpose',
                     value: _purpose,
-                    options: MockData.purposes,
+                    options: visitPurposes,
                     onChanged: (v) => setState(() => _purpose = v),
                   ),
                 ),
@@ -353,7 +300,7 @@ class _NewVisitScreenState extends State<NewVisitScreen> with LocationLoader {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  onPressed: () => _save(VisitStatus.draft),
+                  onPressed: _saving ? null : () => _save(submit: false),
                   child: const Text('Save draft'),
                 ),
               ),
@@ -368,8 +315,13 @@ class _NewVisitScreenState extends State<NewVisitScreen> with LocationLoader {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  onPressed: () => _save(VisitStatus.pending),
-                  child: const Text('Submit for approval', maxLines: 1),
+                  onPressed: _saving ? null : () => _save(submit: true),
+                  child: _saving
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Submit for approval', maxLines: 1),
                 ),
               ),
             ],

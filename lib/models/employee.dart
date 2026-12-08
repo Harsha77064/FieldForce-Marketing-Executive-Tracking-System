@@ -1,8 +1,9 @@
+import '../data/json.dart';
+
 /// The logged-in employee (Market Executive / BDE).
 ///
 /// A "model" is a plain Dart class that describes one piece of data.
-/// The backend team's FastAPI server will send this as JSON, e.g.
-/// { "employee_id": "BDE-10427", "name": "Ravi Kumar", ... }
+/// The server sends it as JSON, e.g. { "employee_id": "BDE-10427", ... },
 /// and fromJson() turns that JSON into an Employee object.
 class Employee {
   const Employee({
@@ -21,11 +22,11 @@ class Employee {
   final String name;
   final String role; // "Market Executive"
   final String mobile;
-  final String joined; // "12 Mar 2025"
+  final DateTime joined;
   final String teamLead;
   final String territory;
-  final String shiftStart; // e.g. "9:30 AM"
-  final String shiftEnd; // e.g. "6:30 PM"
+  final int shiftStart; // minutes after midnight: 570 = 9:30 AM
+  final int shiftEnd; // 1110 = 6:30 PM
 
   /// "Ravi Kumar" -> "RK" (used in the round avatar)
   String get initials {
@@ -33,19 +34,15 @@ class Employee {
     return parts.take(2).map((p) => p[0].toUpperCase()).join();
   }
 
-  /// Build an Employee from the backend's JSON. Key names are a guess —
-  /// confirm them with the backend team when their API is ready.
-  factory Employee.fromJson(Map<String, dynamic> json) {
-    return Employee(
-      employeeId: json['employee_id'] as String,
-      name: json['name'] as String,
-      role: json['role'] as String,
-      mobile: json['mobile'] as String,
-      joined: json['joined'] as String,
-      teamLead: json['team_lead'] as String,
-      territory: json['territory'] as String,
-      shiftStart: json['shift_start'] as String,
-      shiftEnd: json['shift_end'] as String,
-    );
-  }
+  factory Employee.fromJson(JsonMap json) => Employee(
+    employeeId: json.text('employee_id'),
+    name: json.text('name'),
+    role: json.text('role'),
+    mobile: json.optionalText('mobile'),
+    joined: json.date('joined'),
+    teamLead: json.optionalText('team_lead'),
+    territory: json.optionalText('territory'),
+    shiftStart: json.timeOfDay('shift_start'),
+    shiftEnd: json.timeOfDay('shift_end'),
+  );
 }

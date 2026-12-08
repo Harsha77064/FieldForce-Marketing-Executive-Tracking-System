@@ -1,11 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../services/mock_data.dart';
+import '../data/repository.dart';
+import '../models/payslip.dart';
+import '../services/resource.dart';
 import '../theme/app_theme.dart';
 import '../utils/coming_soon.dart';
 import '../utils/formatters.dart';
 import '../widgets/info_row.dart';
 import '../widgets/pills.dart';
+import '../widgets/resource_view.dart';
 
 /// Salary statements (PDF page 10). Opened from Home and Profile.
 class SalaryScreen extends StatefulWidget {
@@ -16,17 +19,38 @@ class SalaryScreen extends StatefulWidget {
 }
 
 class _SalaryScreenState extends State<SalaryScreen> {
-  int _selected = 0; // position in MockData.payslips (0 = newest)
+  int _selected = 0; // position in the list (0 = newest)
+  final _payslips = Resource<List<Payslip>>(
+    () => Repository.instance.getPayslips(),
+  );
+
+  @override
+  void dispose() {
+    _payslips.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final payslips = MockData.payslips;
-    final slip = payslips[_selected];
-    const heading = TextStyle(fontWeight: FontWeight.w700);
-
     return Scaffold(
       appBar: AppBar(title: const Text('Salary statements')),
-      body: ListView(
+      body: ResourceView(
+        resource: _payslips,
+        builder: (context, payslips) => payslips.isEmpty
+            ? const Center(child: Text('No salary statements yet'))
+            : _buildSlips(payslips),
+      ),
+      bottomNavigationBar: const _DownloadBar(),
+    );
+  }
+
+  Widget _buildSlips(List<Payslip> payslips) {
+    final slip = payslips[_selected.clamp(0, payslips.length - 1)];
+    const heading = TextStyle(fontWeight: FontWeight.w700);
+
+    return RefreshIndicator(
+      onRefresh: () => refreshAll(context, [_payslips]),
+      child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Wrap(
@@ -60,7 +84,8 @@ class _SalaryScreenState extends State<SalaryScreen> {
                   ),
                 ),
                 Text(
-                  'Credited ${slip.creditedOn} · A/c ending ${slip.accountEnding}',
+                  'Credited ${formatDayMonth(slip.creditedOn)} · '
+                  'A/c ending ${slip.accountEnding}',
                   style: const TextStyle(fontSize: 13),
                 ),
               ],
@@ -103,33 +128,37 @@ class _SalaryScreenState extends State<SalaryScreen> {
           ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                  foregroundColor: AppColors.primaryLight,
-                  side: const BorderSide(color: AppColors.primary),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+    );
+  }
+}
+
+/// The download button at the bottom.
+class _DownloadBar extends StatelessWidget {
+  const _DownloadBar();
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+                foregroundColor: AppColors.primaryLight,
+                side: const BorderSide(color: AppColors.primary),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                // TODO: download the PDF from the backend
-                onPressed: () => showComingSoon(context, 'Payslip download'),
-                icon: const Icon(Icons.download),
-                label: const Text('Download payslip (PDF)'),
               ),
-              const SizedBox(height: 10),
-              const Text(
-                'Sample figures for prototype only',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-              ),
-            ],
-          ),
+              // TODO: download the PDF from the backend
+              onPressed: () => showComingSoon(context, 'Payslip download'),
+              icon: const Icon(Icons.download),
+              label: const Text('Download payslip (PDF)'),
+            ),
+          ],
         ),
       ),
     );

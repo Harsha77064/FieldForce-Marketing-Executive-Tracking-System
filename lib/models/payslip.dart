@@ -1,3 +1,5 @@
+import '../data/json.dart';
+
 /// One month's salary statement.
 class Payslip {
   const Payslip({
@@ -11,7 +13,7 @@ class Payslip {
   });
 
   final DateTime month;
-  final String creditedOn; // "1 Dec"
+  final DateTime creditedOn;
   final String accountEnding; // last 4 digits only
   final Map<String, int> earnings; // {"Basic + HRA": 22000, ...}
   final Map<String, int> deductions;
@@ -24,14 +26,13 @@ class Payslip {
   static int _sum(Map<String, int> lines) =>
       lines.values.fold(0, (total, amount) => total + amount);
 
-  /// Key names are a guess: confirm them with the backend team.
-  factory Payslip.fromJson(Map<String, dynamic> json) => Payslip(
-    month: DateTime.parse(json['month'] as String),
-    creditedOn: json['credited_on'] as String,
-    accountEnding: json['account_ending'] as String,
-    earnings: Map<String, int>.from(json['earnings'] as Map),
-    deductions: Map<String, int>.from(json['deductions'] as Map),
-    paidDays: json['paid_days'] as int,
-    workingDays: json['working_days'] as int,
+  factory Payslip.fromJson(JsonMap json) => Payslip(
+    month: json.date('month'),
+    creditedOn: json.date('credited_on'),
+    accountEnding: json.text('account_ending'),
+    earnings: json.amounts('earnings'),
+    deductions: json.amounts('deductions'),
+    paidDays: json.number('paid_days'),
+    workingDays: json.number('working_days'),
   );
 }

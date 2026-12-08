@@ -73,3 +73,25 @@ String formatLakh(int amount) {
   final lakhs = (amount / 100000).toStringAsFixed(1);
   return '₹${lakhs.replaceAll('.0', '')}L';
 }
+
+/// 2025-03-12 -> "12 Mar 2025"
+String formatDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
+
+/// 2026-12-01 -> "1 Dec"
+String formatDayMonth(DateTime d) => '${d.day} ${_months[d.month - 1]}';
+
+/// 570 minutes after midnight -> "9:30 AM"
+String formatMinutes(int minutes) =>
+    formatTime(DateTime(2000, 1, 1, minutes ~/ 60, minutes % 60));
+
+/// When something happened, as the visit screens show it:
+/// today -> "Today 11:05 AM"; another day -> "Tue 1 Dec", or
+/// "Tue 1 Dec 5:10 PM" when [withTime] is true.
+String formatWhen(DateTime t, {bool withTime = false, DateTime? now}) {
+  final today = now ?? DateTime.now();
+  if (t.year == today.year && t.month == today.month && t.day == today.day) {
+    return 'Today ${formatTime(t)}';
+  }
+  final day = '${_weekdays[t.weekday - 1]} ${formatDayMonth(t)}';
+  return withTime ? '$day ${formatTime(t)}' : day;
+}

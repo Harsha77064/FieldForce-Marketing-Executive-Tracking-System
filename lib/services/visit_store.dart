@@ -1,47 +1,39 @@
-import 'package:material_ui/material_ui.dart';
-
+import '../data/repository.dart';
 import '../models/visit.dart';
-import 'mock_data.dart';
+import 'resource.dart';
 
-/// One shared place that holds the list of visits while the app runs.
-///
-/// Why? When you submit a new visit on the form screen, the Visits list
-/// and the Home screen must both update. A ValueNotifier holds a value and
-/// notifies every ValueListenableBuilder that is listening when it changes.
-/// (This is the simplest kind of "state management" in Flutter. Bigger apps
-/// often use packages like Provider or Riverpod — same idea.)
-///
-/// Backend later: add() and update() would also POST/PUT to the FastAPI
-/// server, and the initial list would come from GET /visits.
+/// The employee's visits, shared by Home, Visits and Visit detail, so a
+/// saved visit shows up on all of them at once.
 class VisitStore {
   VisitStore._();
 
   /// The single shared instance ("singleton"): use VisitStore.instance.
   static final instance = VisitStore._();
 
-  final ValueNotifier<List<Visit>> visits = ValueNotifier(
-    List.of(MockData.visits),
-  );
-
-  int _nextNumber = 2292;
-
-  /// Next temporary id, e.g. "FV-2292". The backend will assign real ids.
-  String newId() => 'FV-${_nextNumber++}';
+  final visits = Resource<List<Visit>>(() => Repository.instance.getVisits());
 
   Visit? byId(String id) {
-    for (final v in visits.value) {
+    if (!visits.hasData) return null;
+    for (final v in visits.data) {
       if (v.id == id) return v;
     }
     return null;
   }
 
-  /// Add a new visit at the top of the list.
-  void add(Visit visit) => visits.value = [visit, ...visits.value];
+  /// Sends the visit to the server, then puts the server's copy in the list:
+  /// on top when it is new, in its old place when it was edited.
+  /// Throws an ApiException if it can't be saved.
+  Future<Visit> save(VisitInput input) async {
+    final saved = await Repository.instance.saveVisit(input);
+    final current = visits.hasData ? visits.data : <Visit>[];
+    final exists = current.any((v) => v.id == saved.id);
+    // A NEW list on purpose, so the screens notice the change.
+    visits.set([
+      if (!exists) saved,
+      for (final v in current) v.id == saved.id ? saved : v,
+    ]);
+    return saved;
+  }
 
-  /// Replace an existing visit (same id) with an updated copy.
-  /// We build a NEW list on purpose: ValueNotifier only notifies listeners
-  /// when its value is a different object.
-  void update(Visit visit) => visits.value = [
-    for (final v in visits.value) v.id == visit.id ? visit : v,
-  ];
+  void clear() => visits.clear();
 }

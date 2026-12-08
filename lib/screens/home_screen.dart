@@ -1,12 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/repository.dart';
 import '../models/attendance.dart';
+import '../models/target.dart';
 import '../models/visit.dart';
 import '../services/attendance_store.dart';
-import '../services/mock_data.dart';
+import '../services/resource.dart';
+import '../services/session_store.dart';
 import '../services/visit_store.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import '../widgets/resource_view.dart';
 import '../widgets/status_chip.dart';
 import 'check_in_screen.dart';
 import 'new_visit_screen.dart';
@@ -23,8 +27,8 @@ import 'visit_detail_screen.dart';
 ///   5. "Needs your attention" list
 ///
 /// Check-in and visit data live in shared stores, so this screen only
-/// listens to them. (It is a StatefulWidget so that the helper methods
-/// below can use `context` directly.)
+/// listens to them. The two numbers come from the server's summary.
+/// Each part shows its own spinner or error, and pulling down reloads all.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onOpenTab});
 
@@ -37,6 +41,22 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final _summary = Resource<HomeSummary>(
+    () => Repository.instance.getHomeSummary(),
+  );
+
+  @override
+  void dispose() {
+    _summary.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() => refreshAll(context, [
+    AttendanceStore.instance.today,
+    VisitStore.instance.visits,
+    _summary,
+  ]);
+
   void _checkIn() {
     Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => const CheckInScreen()));
@@ -61,7 +81,13 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
-    if (confirmed == true) AttendanceStore.instance.checkOut();
+    if (confirmed != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await AttendanceStore.instance.checkOut();
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(errorMessage(e))));
+    }
   }
 
   void _openSalary() {
@@ -82,136 +108,138 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Rebuild when visits change, so a resubmitted visit leaves the
-    // "Needs your attention" list right away.
-    return ValueListenableBuilder<List<Visit>>(
-      valueListenable: VisitStore.instance.visits,
-      builder: (context, visits, _) => _buildPage(visits),
+    // RefreshIndicator = pull the page down to reload it
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(padding: EdgeInsets.zero, children: _buildPage()),
     );
   }
 
-  Widget _buildPage(List<Visit> visits) {
-    // Only visits the Team Lead sent back for correction need attention.
-    final attention = visits.where((v) => v.needsAttention).toList();
-
-    return ListView(
-      padding: EdgeInsets.zero,
-      children: [
-        // ---- 1 + 2: blue header with the check-in card on top of it ----
-        Stack(
-          children: [
-            // Blue background, only 170 px tall, so the card below
-            // sticks out of it (the overlapping look from the design).
-            Container(height: 170, color: AppColors.primary),
-            SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Column(
-                  children: [
-                    const _GreetingHeader(),
-                    const SizedBox(height: 20),
-                    ValueListenableBuilder<AttendanceDay?>(
-                      valueListenable: AttendanceStore.instance.today,
-                      builder: (context, today, _) => _CheckInCard(
-                        today: today,
-                        onCheckIn: _checkIn,
-                        onCheckOut: _checkOut,
-                      ),
-                    ),
-                  ],
-                ),
+  List<Widget> _buildPage() {
+    return [
+      // ---- 1 + 2: blue header with the check-in card on top of it ----
+      Stack(
+        children: [
+          // Blue background, only 170 px tall, so the card below
+          // sticks out of it (the overlapping look from the design).
+          Container(height: 170, color: AppColors.primary),
+          SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Column(
+                children: [
+                  const _GreetingHeader(),
+                  const SizedBox(height: 20),
+                  _CheckInCard(onCheckIn: _checkIn, onCheckOut: _checkOut),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
+      ),
 
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ---- 3: stat cards side by side ----
-              // IntrinsicHeight + stretch = both cards get the same height
-              const IntrinsicHeight(
+      Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ---- 3: stat cards side by side ----
+            // IntrinsicHeight + stretch = both cards get the same height
+            ResourceView(
+              resource: _summary,
+              compact: true,
+              builder: (context, summary) => IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // Expanded = "take an equal share of the row's width"
-                    Expanded(child: _VisitsTodayCard()),
-                    SizedBox(width: 12),
-                    Expanded(child: _MonthlyTargetCard()),
+                    Expanded(child: _VisitsTodayCard(summary: summary)),
+                    const SizedBox(width: 12),
+                    Expanded(child: _MonthlyTargetCard(sales: summary.sales)),
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+            ),
+            const SizedBox(height: 12),
 
-              // ---- 4: quick actions ----
-              Row(
-                children: [
-                  _QuickAction(
-                    icon: Icons.add,
-                    label: 'New visit',
-                    onTap: _newVisit,
-                  ),
-                  _QuickAction(
-                    icon: Icons.list_alt,
-                    label: 'My visits',
-                    onTap: () => widget.onOpenTab(1), // Visits tab
-                  ),
-                  _QuickAction(
-                    icon: Icons.track_changes,
-                    label: 'Targets',
-                    onTap: () => widget.onOpenTab(3), // Performance tab
-                  ),
-                  _QuickAction(
-                    icon: Icons.receipt_long,
-                    label: 'Salary',
-                    onTap: _openSalary,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
+            // ---- 4: quick actions ----
+            Row(
+              children: [
+                _QuickAction(
+                  icon: Icons.add,
+                  label: 'New visit',
+                  onTap: _newVisit,
+                ),
+                _QuickAction(
+                  icon: Icons.list_alt,
+                  label: 'My visits',
+                  onTap: () => widget.onOpenTab(1), // Visits tab
+                ),
+                _QuickAction(
+                  icon: Icons.track_changes,
+                  label: 'Targets',
+                  onTap: () => widget.onOpenTab(3), // Performance tab
+                ),
+                _QuickAction(
+                  icon: Icons.receipt_long,
+                  label: 'Salary',
+                  onTap: _openSalary,
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
 
-              // ---- 5: needs your attention ----
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  // Expanded so a long title wraps instead of overflowing
-                  const Expanded(
-                    child: Text(
-                      'Needs your attention',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => widget.onOpenTab(1),
-                    child: const Text('See all'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              if (attention.isEmpty)
-                const Text(
-                  'All caught up!',
-                  style: TextStyle(color: AppColors.textSecondary),
-                )
-              else
-                // "..." spreads a list of widgets into this children list
-                ...attention.map(
-                  (v) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: _AttentionCard(visit: v, onTap: () => _openVisit(v)),
+            // ---- 5: needs your attention ----
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                // Expanded so a long title wraps instead of overflowing
+                const Expanded(
+                  child: Text(
+                    'Needs your attention',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                   ),
                 ),
-            ],
-          ),
+                TextButton(
+                  onPressed: () => widget.onOpenTab(1),
+                  child: const Text('See all'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            // Rebuilds when visits change, so a resubmitted visit leaves
+            // this list right away.
+            ResourceView(
+              resource: VisitStore.instance.visits,
+              compact: true,
+              builder: (context, visits) {
+                // Only visits sent back for correction need attention.
+                final attention = visits.where((v) => v.needsAttention);
+                if (attention.isEmpty) {
+                  return const Text(
+                    'All caught up!',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  );
+                }
+                return Column(
+                  children: [
+                    for (final v in attention)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _AttentionCard(
+                          visit: v,
+                          onTap: () => _openVisit(v),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
         ),
-      ],
-    );
+      ),
+    ];
   }
 }
 
@@ -233,7 +261,7 @@ class _GreetingHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const employee = MockData.employee;
+    final employee = SessionStore.instance.current;
     return Row(
       children: [
         Expanded(
@@ -275,19 +303,28 @@ class _GreetingHeader extends StatelessWidget {
 }
 
 class _CheckInCard extends StatelessWidget {
-  const _CheckInCard({
-    required this.today,
-    required this.onCheckIn,
-    required this.onCheckOut,
-  });
+  const _CheckInCard({required this.onCheckIn, required this.onCheckOut});
 
-  final AttendanceDay? today; // null = not checked in yet
   final VoidCallback onCheckIn;
   final VoidCallback onCheckOut;
 
   @override
   Widget build(BuildContext context) {
-    const employee = MockData.employee;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: ResourceView(
+          resource: AttendanceStore.instance.today,
+          compact: true,
+          builder: _content,
+        ),
+      ),
+    );
+  }
+
+  /// today = null when not checked in yet
+  Widget _content(BuildContext context, AttendanceDay? today) {
+    final employee = SessionStore.instance.current;
     final checkIn = today?.checkIn;
     final checkOut = today?.checkOut;
 
@@ -295,7 +332,8 @@ class _CheckInCard extends StatelessWidget {
     final (chip, message) = switch ((checkIn, checkOut)) {
       (null, _) => (
         const StatusChip(label: 'Not checked in', color: AppColors.pending),
-        'Shift ${employee.shiftStart} – ${employee.shiftEnd} · '
+        'Shift ${formatMinutes(employee.shiftStart)} – '
+            '${formatMinutes(employee.shiftEnd)} · '
             'Location tracking starts at check-in',
       ),
       (final start?, null) => (
@@ -312,48 +350,42 @@ class _CheckInCard extends StatelessWidget {
       ),
     };
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Today · ${formatShortDate(DateTime.now())}',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                chip,
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              message,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 13,
+            Expanded(
+              child: Text(
+                'Today · ${formatShortDate(DateTime.now())}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
-            // No button once the day is finished.
-            if (checkOut == null) ...[
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: checkIn == null ? onCheckIn : onCheckOut,
-                child: Text(checkIn == null ? 'Check in now' : 'Check out'),
-              ),
-            ],
+            chip,
           ],
         ),
-      ),
+        const SizedBox(height: 8),
+        Text(
+          message,
+          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+        ),
+        // No button once the day is finished.
+        if (checkOut == null) ...[
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: checkIn == null ? onCheckIn : onCheckOut,
+            child: Text(checkIn == null ? 'Check in now' : 'Check out'),
+          ),
+        ],
+      ],
     );
   }
 }
 
 class _VisitsTodayCard extends StatelessWidget {
-  const _VisitsTodayCard();
+  const _VisitsTodayCard({required this.summary});
+
+  final HomeSummary summary;
 
   @override
   Widget build(BuildContext context) {
@@ -364,11 +396,11 @@ class _VisitsTodayCard extends StatelessWidget {
         TextSpan(
           children: [
             TextSpan(
-              text: '${MockData.visitsDoneToday} ',
+              text: '${summary.visitsDoneToday} ',
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
             ),
             TextSpan(
-              text: '/ ${MockData.visitsPlannedToday} planned',
+              text: '/ ${summary.visitsPlannedToday} planned',
               style: const TextStyle(color: AppColors.textSecondary),
             ),
           ],
@@ -379,11 +411,13 @@ class _VisitsTodayCard extends StatelessWidget {
 }
 
 class _MonthlyTargetCard extends StatelessWidget {
-  const _MonthlyTargetCard();
+  const _MonthlyTargetCard({required this.sales});
+
+  final Target sales;
 
   @override
   Widget build(BuildContext context) {
-    final percent = MockData.salesTarget.progress;
+    final percent = sales.progress;
     return _StatCard(
       title: 'Monthly target',
       child: Column(

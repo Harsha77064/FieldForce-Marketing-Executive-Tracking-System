@@ -4,11 +4,16 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:fieldforce/data/repository.dart';
+import 'package:fieldforce/data/sample_data.dart';
+import 'package:fieldforce/data/sample_repository.dart';
 import 'package:fieldforce/main.dart';
 import 'package:fieldforce/models/geo_tag.dart';
+import 'package:fieldforce/models/visit.dart';
 import 'package:fieldforce/screens/main_shell.dart';
 import 'package:fieldforce/services/device_service.dart';
-import 'package:fieldforce/utils/formatters.dart';
+import 'package:fieldforce/services/session_store.dart';
+import 'package:fieldforce/services/visit_store.dart';
 
 /// Pretend camera and GPS, because tests run on a computer.
 class FakeDevice extends DeviceService {
@@ -38,14 +43,46 @@ class FakeDevice extends DeviceService {
   }
 }
 
+/// Sample data whose visits can't be loaded or saved the first time.
+class FlakyRepository extends SampleRepository {
+  FlakyRepository() : super(delay: Duration.zero);
+
+  int visitFailures = 1;
+  bool saveFails = true;
+
+  @override
+  Future<List<Visit>> getVisits() async {
+    if (visitFailures-- > 0) {
+      throw const ApiException('No internet connection. Please try again.');
+    }
+    return super.getVisits();
+  }
+
+  @override
+  Future<Visit> saveVisit(VisitInput input) async {
+    if (saveFails) throw const ApiException('The server is taking too long.');
+    return super.saveVisit(input);
+  }
+}
+
 void main() {
   late FakeDevice device;
-  setUp(() => DeviceService.instance = device = FakeDevice());
+  late SampleRepository sample;
+
+  setUp(() {
+    DeviceService.instance = device = FakeDevice();
+    // Fresh sample data with no waiting, and a logged-in employee, so each
+    // test starts the same way.
+    Repository.instance = sample = SampleRepository(delay: Duration.zero);
+    SessionStore.instance.clear();
+    SessionStore.instance.employee.value = SampleData.employee;
+  });
 
   testWidgets('App starts on Home and switches tabs', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const FieldForceApp(home: MainShell()));
+    await tester.pumpAndSettle(); // wait for the data to load
 
     // All 5 tabs are in the bottom bar.
     for (final label in [
@@ -80,6 +117,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(const FieldForceApp(home: MainShell()));
+    await tester.pumpAndSettle(); // wait for the data to load
 
     // Home -> tap the "Needs your attention" card -> Visit detail
     await tester.tap(find.text('Sri Sai Traders, Kukatpally'));
@@ -120,6 +158,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(const FieldForceApp(home: MainShell()));
+    await tester.pumpAndSettle(); // wait for the data to load
     await tester.tap(find.text('Visits'));
     await tester.pumpAndSettle();
     device.locationOff = true;
@@ -171,6 +210,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(const FieldForceApp(home: MainShell()));
+    await tester.pumpAndSettle(); // wait for the data to load
 
     // The Home quick action opens the New visit form
     await tester.tap(find.text('New visit'));
@@ -200,14 +240,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Checked in '), findsOneWidget);
 
-    // Attendance tab: November by default, then the current month
+    // Attendance tab: this month's log shows today's check-in
     await tester.tap(find.text('Attendance'));
-    await tester.pumpAndSettle();
-    expect(find.text('9h 19m · 6 visits · GPS verified'), findsOneWidget);
-    expect(find.text('No check-in recorded'), findsOneWidget);
-    await tester.tap(find.text('November 2026'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(formatMonth(DateTime.now())).last);
     await tester.pumpAndSettle();
     expect(find.text('In progress · GPS verified'), findsOneWidget);
 
@@ -234,6 +268,7 @@ void main() {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
 
+    SessionStore.instance.clear(); // start logged out
     await tester.pumpWidget(const FieldForceApp());
 
     // An empty password is refused
@@ -241,7 +276,8 @@ void main() {
     await tester.ensureVisible(next);
     await tester.tap(next);
     await tester.pumpAndSettle();
-    expect(find.text('Required'), findsOneWidget);
+    expect(find.text('Required'), findsNWidgets(2));
+    await tester.enterText(find.byType(TextFormField).at(0), 'BDE-10427');
     await tester.enterText(find.byType(TextFormField).at(1), 'anything');
     await tester.ensureVisible(next);
     await tester.pumpAndSettle();
@@ -257,14 +293,15 @@ void main() {
     device.cancelCamera = false;
 
     // A failed match must not offer a way into the app
+    sample.faceMatches = false;
     await tester.tap(find.text('Start face scan'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('No match'));
     await tester.pumpAndSettle();
     expect(find.text('Face not matched'), findsOneWidget);
     expect(find.text('Continue'), findsNothing);
-    await tester.tap(find.text('Match'));
+    sample.faceMatches = true;
+    await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
+    expect(find.text('Face matched'), findsOneWidget);
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(find.text('Ravi Kumar'), findsOneWidget);
@@ -293,5 +330,61 @@ void main() {
     await tester.tap(find.text('Log out'));
     await tester.pumpAndSettle();
     expect(find.text('FieldForce'), findsOneWidget);
+    // Nothing of this employee is left on the phone
+    expect(SessionStore.instance.employee.value, isNull);
+    expect(VisitStore.instance.visits.hasData, isFalse);
+  });
+
+  testWidgets('A spinner shows while the data loads', (tester) async {
+    Repository.instance = SampleRepository(delay: const Duration(seconds: 1));
+    await tester.pumpWidget(const FieldForceApp(home: MainShell()));
+    await tester.pump(); // the first frame starts the loading
+    expect(find.byType(CircularProgressIndicator), findsWidgets);
+    expect(find.text('Sri Sai Traders, Kukatpally'), findsNothing);
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Sri Sai Traders, Kukatpally'), findsOneWidget);
+  });
+
+  testWidgets('A failed load shows the reason and Try again works', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final flaky = FlakyRepository();
+    Repository.instance = flaky;
+
+    await tester.pumpWidget(const FieldForceApp(home: MainShell()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Visits'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('No internet connection. Please try again.'),
+      findsWidgets,
+    );
+    await tester.tap(find.text('Try again').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Lakshmi Agencies, Miyapur'), findsOneWidget);
+
+    // A visit that can't be saved keeps the form open with what was typed
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'Test Kirana');
+    await tester.tap(find.text('Save draft'));
+    await tester.pumpAndSettle();
+    expect(find.text('The server is taking too long.'), findsOneWidget);
+    expect(find.text('New field visit'), findsOneWidget);
+    expect(find.text('Test Kirana'), findsOneWidget);
+
+    flaky.saveFails = false;
+    await tester.pump(const Duration(seconds: 5)); // let the message close
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save draft'));
+    await tester.pumpAndSettle();
+    expect(find.text('Field visits'), findsOneWidget);
+    expect(find.text('Test Kirana, Kukatpally'), findsOneWidget);
   });
 }

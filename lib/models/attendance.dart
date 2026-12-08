@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../data/json.dart';
 import 'geo_tag.dart';
 
 enum AttendanceStatus {
@@ -30,7 +31,7 @@ class AttendanceDay {
   final DateTime? checkIn; // null on leave / absent days
   final DateTime? checkOut; // null while still working
   final String details; // "6 visits · GPS verified", "No check-in recorded"
-  final Uint8List? selfie; // check-in photo, to be uploaded to the backend
+  final Uint8List? selfie; // check-in photo taken on this phone
   final GeoTag? geo; // where the employee checked in
 
   /// Time worked. null until the employee has checked out.
@@ -38,19 +39,26 @@ class AttendanceDay {
       ? null
       : checkOut!.difference(checkIn!);
 
-  /// Key names are a guess: confirm them with the backend team.
-  /// FastAPI sends dates as text like "2026-11-30T09:22:00Z".
-  factory AttendanceDay.fromJson(Map<String, dynamic> json) {
-    DateTime? time(String key) => json[key] == null
-        ? null
-        : DateTime.parse(json[key] as String).toLocal();
+  /// A copy with the check-out time added.
+  AttendanceDay checkedOut(DateTime time) => AttendanceDay(
+    date: date,
+    status: status,
+    checkIn: checkIn,
+    checkOut: time,
+    details: details,
+    selfie: selfie,
+    geo: geo,
+  );
 
+  factory AttendanceDay.fromJson(JsonMap json) {
+    final geo = json.nullableObject('geo');
     return AttendanceDay(
-      date: DateTime.parse(json['date'] as String),
-      status: AttendanceStatus.values.byName(json['status'] as String),
-      checkIn: time('check_in'),
-      checkOut: time('check_out'),
-      details: (json['details'] as String?) ?? '',
+      date: json.date('date'),
+      status: json.choice('status', AttendanceStatus.values),
+      checkIn: json.nullableTime('check_in'),
+      checkOut: json.nullableTime('check_out'),
+      details: json.optionalText('details'),
+      geo: geo == null ? null : GeoTag.fromJson(geo),
     );
   }
 }
@@ -66,4 +74,16 @@ class AttendanceMonth {
   final DateTime month; // first day of the month
   final Map<AttendanceStatus, int> totals;
   final List<AttendanceDay> days; // newest first
+
+  factory AttendanceMonth.fromJson(JsonMap json) {
+    final totals = json.amounts('totals');
+    return AttendanceMonth(
+      month: json.date('month'),
+      totals: {
+        for (final status in AttendanceStatus.values)
+          status: totals[status.name] ?? 0,
+      },
+      days: readList(json.list('days'), AttendanceDay.fromJson),
+    );
+  }
 }

@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../services/mock_data.dart';
+import '../data/repository.dart';
 import '../theme/app_theme.dart';
 import '../utils/coming_soon.dart';
 import 'face_check_screen.dart';
@@ -15,8 +15,10 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _idCtrl = TextEditingController(text: MockData.employee.employeeId);
+  final _idCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
+  bool _busy = false; // waiting for the server
+  String? _error; // e.g. "Wrong password", from the server
 
   @override
   void dispose() {
@@ -25,13 +27,23 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _continue() {
-    if (!_formKey.currentState!.validate()) return;
-
-    // TODO: send the ID and password to the backend, and continue only if
-    // it says they are correct. The prototype accepts ANY password.
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const FaceCheckScreen()));
+  Future<void> _continue() async {
+    if (_busy || !_formKey.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      // The server checks the password. (The sample data accepts any.)
+      await Repository.instance.logIn(_idCtrl.text, _passwordCtrl.text);
+      if (!mounted) return;
+      Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => const FaceCheckScreen()));
+    } catch (e) {
+      if (mounted) setState(() => _error = errorMessage(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   String? _required(String? value) =>
@@ -63,7 +75,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 16),
                     const Text('Employee ID or mobile'),
                     const SizedBox(height: 6),
-                    TextFormField(controller: _idCtrl, validator: _required),
+                    TextFormField(
+                      controller: _idCtrl,
+                      validator: _required,
+                      textInputAction: TextInputAction.next,
+                    ),
                     const SizedBox(height: 14),
                     const Text('Password'),
                     const SizedBox(height: 6),
@@ -81,16 +97,29 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: const Text('Forgot password?'),
                       ),
                     ),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(color: AppColors.correction),
+                        ),
+                      ),
                     FilledButton(
-                      onPressed: _continue,
-                      child: const Text('Continue to face check'),
+                      onPressed: _busy ? null : _continue,
+                      child: _busy
+                          ? const SizedBox.square(
+                              dimension: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Continue to face check'),
                     ),
                     const SizedBox(height: 14),
                     const _Notice(),
                     const Spacer(), // pushes the version text to the bottom
                     const SizedBox(height: 16),
                     const Text(
-                      'v1.0 · Market Executive / BDE',
+                      'v1.1 · Market Executive / BDE',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: AppColors.textSecondary,

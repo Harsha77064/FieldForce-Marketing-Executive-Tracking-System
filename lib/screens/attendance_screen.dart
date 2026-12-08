@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/repository.dart';
 import '../models/attendance.dart';
 import '../services/attendance_store.dart';
-import '../services/mock_data.dart';
+import '../services/resource.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/pills.dart';
+import '../widgets/resource_view.dart';
 import '../widgets/status_chip.dart';
 
 /// Attendance tab (PDF page 9): month picker, four totals, daily log.
@@ -17,96 +19,140 @@ class AttendanceScreen extends StatefulWidget {
 }
 
 class _AttendanceScreenState extends State<AttendanceScreen> {
-  // Starts on November because that is the month shown in the design.
-  bool _showCurrentMonth = false;
+  /// The month shown: this month at first.
+  late DateTime _month = _thisMonth;
+  late Resource<AttendanceMonth> _data = _resourceFor(_month);
+
+  static DateTime get _thisMonth {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month);
+  }
+
+  /// This month and the two before it, for the month menu.
+  List<DateTime> get _months => [
+    for (var i = 0; i < 3; i++) DateTime(_thisMonth.year, _thisMonth.month - i),
+  ];
+
+  Resource<AttendanceMonth> _resourceFor(DateTime month) =>
+      Resource(() => Repository.instance.getAttendance(month));
+
+  @override
+  void initState() {
+    super.initState();
+    AttendanceStore.instance.changes.addListener(_onCheckInOrOut);
+  }
+
+  @override
+  void dispose() {
+    AttendanceStore.instance.changes.removeListener(_onCheckInOrOut);
+    _data.dispose();
+    super.dispose();
+  }
+
+  /// A check-in or check-out changes this month's log, so reload it.
+  void _onCheckInOrOut() {
+    if (_month == _thisMonth) _data.load();
+  }
+
+  void _showMonth(DateTime month) {
+    if (month == _month) return;
+    final old = _data;
+    setState(() {
+      _month = month;
+      _data = _resourceFor(month);
+    });
+    old.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    // Rebuild when the employee checks in or out.
-    return ValueListenableBuilder<AttendanceDay?>(
-      valueListenable: AttendanceStore.instance.today,
-      builder: (context, _, _) {
-        final current = AttendanceStore.instance.currentMonth;
-        final november = MockData.november;
-        final shown = _showCurrentMonth ? current : november;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'Attendance',
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+        ),
+        actions: [
+          // Tapping the pill opens a small menu of months
+          PopupMenuButton<DateTime>(
+            tooltip: 'Choose month',
+            color: AppColors.card,
+            onSelected: _showMonth,
+            itemBuilder: (_) => [
+              for (final m in _months)
+                PopupMenuItem(value: m, child: Text(formatMonth(m))),
+            ],
+            child: MonthPill(formatMonth(_month)),
+          ),
+        ],
+      ),
+      body: ResourceView(
+        resource: _data,
+        builder: (context, shown) => RefreshIndicator(
+          onRefresh: () => refreshAll(context, [_data]),
+          child: _MonthView(shown: shown),
+        ),
+      ),
+    );
+  }
+}
 
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text(
-              'Attendance',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+/// Four totals and the daily log of one month.
+class _MonthView extends StatelessWidget {
+  const _MonthView({required this.shown});
+
+  final AttendanceMonth shown;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(
+          spacing: 8,
+          children: [
+            for (final status in AttendanceStatus.values)
+              Expanded(
+                child: _TotalCard(
+                  status: status,
+                  count: shown.totals[status] ?? 0,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'DAILY LOG',
+          style: TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (shown.days.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Text(
+              'No attendance recorded yet',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textSecondary),
             ),
-            actions: [
-              // Tapping the pill opens a small menu of months
-              PopupMenuButton<bool>(
-                tooltip: 'Choose month',
-                color: AppColors.card,
-                onSelected: (v) => setState(() => _showCurrentMonth = v),
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: true,
-                    child: Text(formatMonth(current.month)),
-                  ),
-                  PopupMenuItem(
-                    value: false,
-                    child: Text(formatMonth(november.month)),
-                  ),
+          )
+        else
+          // One card holding all rows, with thin lines between them
+          Card(
+            child: Column(
+              children: [
+                for (final (i, day) in shown.days.indexed) ...[
+                  if (i > 0)
+                    const Divider(height: 1, color: AppColors.cardBorder),
+                  _DayRow(day: day),
                 ],
-                child: MonthPill(formatMonth(shown.month)),
-              ),
-            ],
+              ],
+            ),
           ),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Row(
-                spacing: 8,
-                children: [
-                  for (final status in AttendanceStatus.values)
-                    Expanded(
-                      child: _TotalCard(
-                        status: status,
-                        count: shown.totals[status] ?? 0,
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'DAILY LOG',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              if (shown.days.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Text(
-                    'No attendance recorded yet',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.textSecondary),
-                  ),
-                )
-              else
-                // One card holding all rows, with thin lines between them
-                Card(
-                  child: Column(
-                    children: [
-                      for (final (i, day) in shown.days.indexed) ...[
-                        if (i > 0)
-                          const Divider(height: 1, color: AppColors.cardBorder),
-                        _DayRow(day: day),
-                      ],
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
+      ],
     );
   }
 }

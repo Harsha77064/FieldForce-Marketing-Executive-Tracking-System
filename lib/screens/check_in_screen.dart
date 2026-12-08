@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/repository.dart';
 import '../models/geo_tag.dart';
 import '../services/attendance_store.dart';
 import '../services/device_service.dart';
@@ -36,16 +37,21 @@ class _CheckInScreenState extends State<CheckInScreen> with LocationLoader {
     if (location != null && mounted) {
       final selfie = await takePhoto(context, selfie: true);
       if (selfie != null && mounted) {
-        AttendanceStore.instance.checkIn(selfie: selfie, geo: location);
+        final navigator = Navigator.of(context);
         final messenger = ScaffoldMessenger.of(context);
-        Navigator.of(context).pop();
-        messenger.showSnackBar(
-          const SnackBar(content: Text('You are checked in')),
-        );
-        return;
+        try {
+          await AttendanceStore.instance.checkIn(selfie: selfie, geo: location);
+          navigator.pop();
+          messenger.showSnackBar(
+            const SnackBar(content: Text('You are checked in')),
+          );
+          return;
+        } catch (e) {
+          messenger.showSnackBar(SnackBar(content: Text(errorMessage(e))));
+        }
       }
     }
-    // No location, or the camera was cancelled: stay here, not checked in.
+    // No location, camera cancelled, or not saved: stay, not checked in.
     if (mounted) setState(() => _busy = false);
   }
 
@@ -82,9 +88,16 @@ class _CheckInScreenState extends State<CheckInScreen> with LocationLoader {
                 onPressed: failed
                     ? loadLocation
                     : (geo == null || _busy ? null : _checkIn),
-                child: Text(
-                  failed ? 'Try location again' : 'Take selfie & check in',
-                ),
+                child: _busy
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(
+                        failed
+                            ? 'Try location again'
+                            : 'Take selfie & check in',
+                      ),
               ),
               const SizedBox(height: 10),
               const Text(

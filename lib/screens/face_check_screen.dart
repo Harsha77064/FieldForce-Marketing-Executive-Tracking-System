@@ -2,19 +2,18 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/repository.dart';
 import '../services/device_service.dart';
-import '../services/mock_data.dart';
+import '../services/session_store.dart';
 import '../theme/app_theme.dart';
-import '../widgets/pills.dart';
 import 'main_shell.dart';
 
-enum _Scan { ready, scanning, matched, failed }
+enum _Scan { ready, checking, matched, failed }
 
 /// Sign in, step 2 of 2 (PDF page 6).
 ///
-/// PROTOTYPE ONLY: the photo is real, but nothing compares it yet. The
-/// "Match" / "No match" buttons choose the result. Remove them before real employees use the app, and let the
-/// backend decide whether the face matches.
+/// The selfie goes to the server, which decides whether the face matches.
+/// (The sample data always says it matches.)
 class FaceCheckScreen extends StatefulWidget {
   const FaceCheckScreen({super.key});
 
@@ -29,13 +28,28 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
   void _set(_Scan scan) => setState(() => _scan = scan);
 
   Future<void> _startScan() async {
-    _set(_Scan.scanning);
     final photo = await takePhoto(context, selfie: true);
-    if (!mounted) return;
+    if (photo == null || !mounted) return; // camera was cancelled
     setState(() {
       _photo = photo;
-      if (photo == null) _scan = _Scan.ready; // camera was cancelled
+      _scan = _Scan.checking;
     });
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final repository = Repository.instance;
+      final matched = await repository.verifyFace(photo);
+      // Logged in: now get the employee's details for every screen.
+      if (matched) {
+        SessionStore.instance.employee.value = await repository.getEmployee();
+      }
+      if (mounted) _set(matched ? _Scan.matched : _Scan.failed);
+    } catch (e) {
+      // No answer (e.g. no internet): let them try again.
+      if (!mounted) return;
+      _set(_Scan.ready);
+      messenger.showSnackBar(SnackBar(content: Text(errorMessage(e))));
+    }
   }
 
   void _openApp() {
@@ -56,14 +70,14 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
             'Remove mask, cap or sunglasses.',
         AppColors.cardBorder,
       ),
-      _Scan.scanning => (
-        'Scanning…',
-        'Prototype: choose a result below.',
+      _Scan.checking => (
+        'Checking…',
+        'Comparing your photo with the one enrolled by HR.',
         AppColors.primaryLight,
       ),
       _Scan.matched => (
         'Face matched',
-        'Welcome, ${MockData.employee.name}.',
+        'Welcome, ${SessionStore.instance.current.name}.',
         AppColors.approved,
       ),
       _Scan.failed => (
@@ -75,7 +89,7 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
 
     final (buttonText, onPressed) = switch (_scan) {
       _Scan.ready => ('Start face scan', _startScan),
-      _Scan.scanning => ('Please wait', null), // null = disabled button
+      _Scan.checking => ('Please wait', null), // null = disabled button
       _Scan.matched => ('Continue', _openApp),
       _Scan.failed => ('Try again', _startScan),
     };
@@ -135,10 +149,7 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
                     'Match with HR-enrolled photo',
                     done ? _scan == _Scan.matched : null,
                   ),
-                  _CheckRow(
-                    'Registered device ${MockData.employee.employeeId}',
-                    done ? true : null,
-                  ),
+                  _CheckRow('Registered device', done ? true : null),
                 ],
               ),
             ),
@@ -153,30 +164,6 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
             spacing: 10,
             children: [
               FilledButton(onPressed: onPressed, child: Text(buttonText)),
-              Wrap(
-                spacing: 8,
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const Text(
-                    'Prototype demo:',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 12,
-                    ),
-                  ),
-                  for (final (label, result) in const [
-                    ('Match', _Scan.matched),
-                    ('No match', _Scan.failed),
-                    ('Reset', _Scan.ready),
-                  ])
-                    FilterPill(
-                      label: label,
-                      selected: false,
-                      onTap: () => _set(result),
-                    ),
-                ],
-              ),
               const Text(
                 'Your face data is encrypted and used only to confirm you are '
                 'the registered employee.',

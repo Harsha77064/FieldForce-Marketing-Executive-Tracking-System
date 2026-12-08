@@ -5,6 +5,7 @@ import '../services/visit_store.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/pills.dart';
+import '../widgets/resource_view.dart';
 import '../widgets/status_chip.dart';
 import 'new_visit_screen.dart';
 import 'visit_detail_screen.dart';
@@ -44,20 +45,7 @@ class _VisitsScreenState extends State<VisitsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Rebuild whenever the shared visit list changes (new / edited visit).
-    return ValueListenableBuilder<List<Visit>>(
-      valueListenable: VisitStore.instance.visits,
-      builder: (context, allVisits, _) => _buildPage(allVisits),
-    );
-  }
-
-  Widget _buildPage(List<Visit> allVisits) {
-    // Recalculated on every build: when _filter changes, setState()
-    // triggers build() again and this list updates automatically.
-    final visits = _filter == null
-        ? allVisits
-        : allVisits.where((v) => v.status == _filter).toList();
-
+    final store = VisitStore.instance;
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -75,31 +63,15 @@ class _VisitsScreenState extends State<VisitsScreen> {
         ),
       ),
 
-      // ListView.builder only builds the cards that are visible on screen,
-      // so it stays fast even with hundreds of visits.
-      body: visits.isEmpty
-          ? const Center(
-              child: Text(
-                'No visits here',
-                style: TextStyle(color: AppColors.textSecondary),
-              ),
-            )
-          : ListView.builder(
-              // extra bottom padding so the last card isn't hidden by the button
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-              itemCount: visits.length + 1, // +1 for the "THIS WEEK" header
-              itemBuilder: (context, index) {
-                if (index == 0) return const _SectionHeader('THIS WEEK');
-                final visit = visits[index - 1];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _VisitCard(
-                    visit: visit,
-                    onTap: () => _openVisit(visit),
-                  ),
-                );
-              },
-            ),
+      // Spinner / error / the list. Rebuilds whenever the shared visit list
+      // changes (new or edited visit). Pull down to reload.
+      body: ResourceView(
+        resource: store.visits,
+        builder: (context, allVisits) => RefreshIndicator(
+          onRefresh: () => refreshAll(context, [store.visits]),
+          child: _buildList(allVisits),
+        ),
+      ),
 
       // The orange "+ New visit" button floating above the list
       floatingActionButton: FloatingActionButton.extended(
@@ -113,6 +85,42 @@ class _VisitsScreenState extends State<VisitsScreen> {
         ),
       ),
     );
+  }
+
+  Widget _buildList(List<Visit> allVisits) {
+    // Recalculated on every build: when _filter changes, setState()
+    // triggers build() again and this list updates automatically.
+    final visits = _filter == null
+        ? allVisits
+        : allVisits.where((v) => v.status == _filter).toList();
+
+    // ListView.builder only builds the cards that are visible on screen,
+    // so it stays fast even with hundreds of visits.
+    return visits.isEmpty
+        ? ListView(
+            // a list, so pulling down still works when it is empty
+            children: const [
+              SizedBox(height: 120),
+              Text(
+                'No visits here',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.textSecondary),
+              ),
+            ],
+          )
+        : ListView.builder(
+            // extra bottom padding so the last card isn't hidden by the button
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            itemCount: visits.length + 1, // +1 for the "THIS WEEK" header
+            itemBuilder: (context, index) {
+              if (index == 0) return const _SectionHeader('THIS WEEK');
+              final visit = visits[index - 1];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _VisitCard(visit: visit, onTap: () => _openVisit(visit)),
+              );
+            },
+          );
   }
 }
 
@@ -197,7 +205,7 @@ class _VisitCard extends StatelessWidget {
   Widget build(BuildContext context) {
     // Rejected cards don't show the outlet type, matching the design.
     final parts = [
-      visit.timeLabel,
+      formatWhen(visit.createdAt),
       if (visit.status != VisitStatus.rejected) visit.outletType,
       _detail,
     ];

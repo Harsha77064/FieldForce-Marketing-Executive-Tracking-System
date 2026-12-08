@@ -2,15 +2,33 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/repository.dart';
 import '../models/target.dart';
-import '../services/mock_data.dart';
+import '../services/resource.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/pills.dart';
+import '../widgets/resource_view.dart';
 
 /// Performance tab (PDF page 8): sales ring, assigned targets, weekly bars.
-class TargetsScreen extends StatelessWidget {
+class TargetsScreen extends StatefulWidget {
   const TargetsScreen({super.key});
+
+  @override
+  State<TargetsScreen> createState() => _TargetsScreenState();
+}
+
+class _TargetsScreenState extends State<TargetsScreen> {
+  static final _month = DateTime(DateTime.now().year, DateTime.now().month);
+  final _report = Resource<TargetReport>(
+    () => Repository.instance.getTargets(_month),
+  );
+
+  @override
+  void dispose() {
+    _report.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -20,28 +38,37 @@ class TargetsScreen extends StatelessWidget {
           'Targets',
           style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
         ),
-        actions: [MonthPill(formatMonth(MockData.targetMonth))],
+        actions: [MonthPill(formatMonth(_month))],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: const [
-          _SalesCard(),
-          SizedBox(height: 12),
-          _AssignedCard(),
-          SizedBox(height: 12),
-          _WeeklyCard(),
-        ],
+      body: ResourceView(
+        resource: _report,
+        builder: (context, report) => RefreshIndicator(
+          onRefresh: () => refreshAll(context, [_report]),
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              _SalesCard(report: report),
+              const SizedBox(height: 12),
+              _AssignedCard(targets: report.targets),
+              const SizedBox(height: 12),
+              if (report.visitsPerWeek.isNotEmpty)
+                _WeeklyCard(weeks: report.visitsPerWeek),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
 class _SalesCard extends StatelessWidget {
-  const _SalesCard();
+  const _SalesCard({required this.report});
+
+  final TargetReport report;
 
   /// Days from today until the end of the target month.
   int get _daysLeft {
-    final month = MockData.targetMonth;
+    final month = report.month;
     final now = DateTime.now();
     // Day 0 of the next month = the last day of this month
     final lastDay = DateTime.utc(month.year, month.month + 1, 0);
@@ -51,7 +78,7 @@ class _SalesCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const sales = MockData.salesTarget;
+    final sales = report.sales;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -130,7 +157,9 @@ class _SalesCard extends StatelessWidget {
 }
 
 class _AssignedCard extends StatelessWidget {
-  const _AssignedCard();
+  const _AssignedCard({required this.targets});
+
+  final List<Target> targets;
 
   @override
   Widget build(BuildContext context) {
@@ -162,7 +191,7 @@ class _AssignedCard extends StatelessWidget {
                 ),
               ],
             ),
-            for (final target in MockData.targets) _TargetRow(target: target),
+            for (final target in targets) _TargetRow(target: target),
           ],
         ),
       ),
@@ -217,11 +246,12 @@ class _TargetRow extends StatelessWidget {
 
 /// A bar chart made of plain Containers, so no chart package is needed.
 class _WeeklyCard extends StatelessWidget {
-  const _WeeklyCard();
+  const _WeeklyCard({required this.weeks});
+
+  final Map<String, int> weeks;
 
   @override
   Widget build(BuildContext context) {
-    const weeks = MockData.visitsPerWeek;
     final highest = weeks.values.reduce(max);
     const small = TextStyle(fontSize: 12, fontWeight: FontWeight.w600);
 

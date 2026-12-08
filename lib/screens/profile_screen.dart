@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../services/mock_data.dart';
+import '../services/session_store.dart';
 import '../theme/app_theme.dart';
 import '../utils/coming_soon.dart';
+import '../utils/formatters.dart';
 import '../widgets/info_row.dart';
 import '../widgets/status_chip.dart';
 import 'login_screen.dart';
@@ -14,11 +15,12 @@ class ProfileScreen extends StatelessWidget {
 
   final ValueChanged<int> onOpenTab; // same callback idea as HomeScreen
 
-  void _logOut(BuildContext context) {
+  Future<void> _logOut(BuildContext context) async {
+    final navigator = Navigator.of(context);
+    // Deletes the login token and forgets this employee's data.
+    await SessionStore.instance.logOut();
     // Removes every open screen, so "back" can't return to the app.
-    // TODO: with a real backend, also delete the saved login token and
-    // clear VisitStore / AttendanceStore here.
-    Navigator.of(context).pushAndRemoveUntil(
+    navigator.pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (route) => false,
     );
@@ -26,7 +28,7 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const employee = MockData.employee;
+    final employee = SessionStore.instance.current;
     const line = Divider(height: 1, color: AppColors.cardBorder);
 
     return ListView(
@@ -88,7 +90,10 @@ class ProfileScreen extends StatelessWidget {
                       line,
                       InfoRow(label: 'Mobile', value: employee.mobile),
                       line,
-                      InfoRow(label: 'Joined', value: employee.joined),
+                      InfoRow(
+                        label: 'Joined',
+                        value: formatDate(employee.joined),
+                      ),
                     ],
                   ),
                 ),
