@@ -388,4 +388,23 @@ void main() {
     expect(find.text('Field visits'), findsOneWidget);
     expect(find.text('Test Kirana, Kukatpally'), findsOneWidget);
   });
+
+  testWidgets('Tab labels stay on one line on a small phone with large text', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(const FieldForceApp(home: MainShell()));
+    await tester.pumpAndSettle();
+    final bar = find.byType(NavigationBar);
+    Finder label(String text) =>
+        find.descendant(of: bar, matching: find.text(text));
+    final home = tester.getSize(label('Home')).height;
+    for (final text in ['Visits', 'Attendance', 'Performance', 'Profile']) {
+      expect(tester.getSize(label(text)).height, home, reason: text);
+    }
+  });
 }

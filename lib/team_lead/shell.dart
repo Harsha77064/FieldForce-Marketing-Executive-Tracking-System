@@ -10,6 +10,7 @@ import 'overview.dart';
 import 'performance.dart';
 import 'reviews.dart';
 import 'ui.dart';
+import '../widgets/fitted_tab_labels.dart';
 
 /// The Team Lead interface: Home, Reviews, Team, Performance and Profile.
 /// The app opens it after a Team Lead signs in (see lib/role_home.dart).
@@ -204,39 +205,53 @@ class _TeamLeadShellState extends State<TeamLeadShell>
             ],
           ),
         ),
-        bottomNavigationBar: NavigationBar(
-          height: 62,
-          selectedIndex: _tab.index,
-          backgroundColor: surface,
-          indicatorColor: const Color(0xFF263252),
-          onDestinationSelected: (index) => _selectTab(_Tab.values[index]),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home, color: lightBlue),
-              label: 'Home',
+        // Five labels share a phone's width: keep each on one line.
+        bottomNavigationBar: FittedTabLabels(
+          labels: const ['Home', 'Reviews', 'Team', 'Performance', 'Profile'],
+          style: const TextStyle(fontSize: 11, letterSpacing: 0),
+          child: NavigationBar(
+            height: 62,
+            labelTextStyle: WidgetStateProperty.resolveWith(
+              (states) => TextStyle(
+                fontSize: 11,
+                letterSpacing: 0,
+                fontWeight: states.contains(WidgetState.selected)
+                    ? FontWeight.w600
+                    : FontWeight.w400,
+              ),
             ),
-            NavigationDestination(
-              icon: Icon(Icons.fact_check_outlined),
-              selectedIcon: Icon(Icons.fact_check, color: lightBlue),
-              label: 'Reviews',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.groups_outlined),
-              selectedIcon: Icon(Icons.groups, color: lightBlue),
-              label: 'Team',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.bar_chart_outlined),
-              selectedIcon: Icon(Icons.bar_chart, color: lightBlue),
-              label: 'Performance',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person, color: lightBlue),
-              label: 'Profile',
-            ),
-          ],
+            selectedIndex: _tab.index,
+            backgroundColor: surface,
+            indicatorColor: const Color(0xFF263252),
+            onDestinationSelected: (index) => _selectTab(_Tab.values[index]),
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.home_outlined),
+                selectedIcon: Icon(Icons.home, color: lightBlue),
+                label: 'Home',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.fact_check_outlined),
+                selectedIcon: Icon(Icons.fact_check, color: lightBlue),
+                label: 'Reviews',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.groups_outlined),
+                selectedIcon: Icon(Icons.groups, color: lightBlue),
+                label: 'Team',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.bar_chart_outlined),
+                selectedIcon: Icon(Icons.bar_chart, color: lightBlue),
+                label: 'Performance',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.person_outline),
+                selectedIcon: Icon(Icons.person, color: lightBlue),
+                label: 'Profile',
+              ),
+            ],
+          ),
         ),
       );
     },

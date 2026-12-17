@@ -172,4 +172,26 @@ void main() {
     expect(find.text('Ravi Kumar'), findsNothing);
     expect(find.text('Anita Sharma'), findsOneWidget);
   });
+
+  testWidgets('tab labels stay on one line on a small phone with large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final api = FakeBackend().api();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: TeamLeadShell(api: api, onLoggedOut: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final home = tester.getSize(find.text('Home').last).height;
+    for (final label in ['Reviews', 'Team', 'Performance', 'Profile']) {
+      expect(tester.getSize(find.text(label).last).height, home, reason: label);
+    }
+  });
 }

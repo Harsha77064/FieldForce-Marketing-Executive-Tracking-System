@@ -5,6 +5,7 @@ import 'home_screen.dart';
 import 'profile_screen.dart';
 import 'targets_screen.dart';
 import 'visits_screen.dart';
+import '../widgets/fitted_tab_labels.dart';
 
 /// The "shell" is the frame that stays on screen after login:
 /// a body that changes + the bottom navigation bar with 5 tabs.
@@ -39,29 +40,43 @@ class _MainShellState extends State<MainShell> {
       // IndexedStack keeps every tab alive and just shows one of them,
       // so scroll positions / typed text are not lost when switching tabs.
       body: IndexedStack(index: _currentIndex, children: _tabs),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        // setState (inside _openTab) tells Flutter "data changed, rebuild"
-        onDestinationSelected: _openTab,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
-          NavigationDestination(
-            icon: Icon(Icons.location_on_outlined),
-            label: 'Visits',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.calendar_today_outlined),
-            label: 'Attendance',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.bar_chart),
-            label: 'Performance',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            label: 'Profile',
-          ),
+      // Five labels share a phone's width: keep each on one line.
+      bottomNavigationBar: FittedTabLabels(
+        labels: const [
+          'Home',
+          'Visits',
+          'Attendance',
+          'Performance',
+          'Profile',
         ],
+        style: const TextStyle(fontSize: 11, letterSpacing: 0),
+        child: NavigationBar(
+          selectedIndex: _currentIndex,
+          // setState (inside _openTab) tells Flutter "data changed, rebuild"
+          onDestinationSelected: _openTab,
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.location_on_outlined),
+              label: 'Visits',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.calendar_today_outlined),
+              label: 'Attendance',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.bar_chart),
+              label: 'Performance',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline),
+              label: 'Profile',
+            ),
+          ],
+        ),
       ),
     );
   }
