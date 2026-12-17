@@ -73,7 +73,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     const _Steps(),
                     const SizedBox(height: 16),
-                    const Text('Employee ID or mobile'),
+                    const Text('Employee or Team Lead ID, or mobile'),
                     const SizedBox(height: 6),
                     TextFormField(
                       controller: _idCtrl,
@@ -119,7 +119,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const Spacer(), // pushes the version text to the bottom
                     const SizedBox(height: 16),
                     const Text(
-                      'v1.1 · Market Executive / BDE',
+                      'v1.2 · Market Executives and Team Leads',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: AppColors.textSecondary,
@@ -167,7 +167,7 @@ class _Header extends StatelessWidget {
               style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
             ),
             const Text(
-              'Sign in to log attendance, field visits and track your targets.',
+              'Sign in to log attendance and visits, or to manage your team.',
             ),
           ],
         ),

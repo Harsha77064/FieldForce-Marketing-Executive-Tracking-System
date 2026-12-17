@@ -1,7 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- To reach the backend server. -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- GPS. The camera needs no permission: the phone's camera app opens. -->
+    <!-- Team Lead check-in shows a live camera preview inside the app.
+         (Employee selfies open the phone's camera app instead.) -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- GPS. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application

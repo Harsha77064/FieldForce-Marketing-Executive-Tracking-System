@@ -270,6 +270,7 @@ void main() {
 
     SessionStore.instance.clear(); // start logged out
     await tester.pumpWidget(const FieldForceApp());
+    await tester.pumpAndSettle(); // checks for a saved session first
 
     // An empty password is refused
     final next = find.text('Continue to face check');

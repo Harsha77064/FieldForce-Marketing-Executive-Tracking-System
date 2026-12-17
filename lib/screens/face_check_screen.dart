@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/repository.dart';
+import '../role_home.dart';
 import '../services/device_service.dart';
 import '../services/session_store.dart';
 import '../theme/app_theme.dart';
@@ -39,7 +40,8 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
     try {
       final repository = Repository.instance;
       final matched = await repository.verifyFace(photo);
-      // Logged in: now get the employee's details for every screen.
+      // Logged in: now get the details for the welcome message and the
+      // employee screens (Team Leads have a profile too).
       if (matched) {
         SessionStore.instance.employee.value = await repository.getEmployee();
       }
@@ -53,11 +55,17 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
   }
 
   void _openApp() {
-    // Removes the login screens, so "back" doesn't return to them.
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const MainShell()),
-      (route) => false,
-    );
+    final role = Repository.instance.signedInRole;
+    // Without a server there is only the employee interface.
+    if (AppSession.teamLeadApi == null) {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const MainShell()),
+        (route) => false,
+      );
+      return;
+    }
+    // Team Lead or employee interface, by the role the server gave.
+    AppSession.openHome(role);
   }
 
   @override

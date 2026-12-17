@@ -50,6 +50,10 @@ class SampleRepository implements Repository {
   @override
   Future<void> logOut() async {}
 
+  /// The sample data has only the employee interface.
+  @override
+  String get signedInRole => 'executive';
+
   @override
   Future<Employee> getEmployee() async {
     await _wait();

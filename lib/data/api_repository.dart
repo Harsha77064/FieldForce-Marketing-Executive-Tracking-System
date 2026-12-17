@@ -23,6 +23,9 @@ class ApiRepository implements Repository {
   /// Short-lived token from step 1 of the login, sent with the selfie.
   String? _loginToken;
 
+  @override
+  String signedInRole = 'executive';
+
   /// "2026-12" for ?month=2026-12
   String _month(DateTime m) =>
       '${m.year}-${m.month.toString().padLeft(2, '0')}';
@@ -35,7 +38,15 @@ class ApiRepository implements Repository {
       'login': login.trim(),
       'password': password,
     });
-    _loginToken = _api.parse(body, (b) => asObject(b).text('login_token'));
+    final (token, role) = _api.parse(body, (b) {
+      final json = asObject(b);
+      return (json.text('login_token'), json.optionalText('role', 'executive'));
+    });
+    if (role == 'admin') {
+      throw const ApiException('Admins sign in on the admin dashboard.');
+    }
+    _loginToken = token;
+    signedInRole = role;
   }
 
   @override
@@ -50,14 +61,18 @@ class ApiRepository implements Repository {
       fields: {'login_token': loginToken},
       files: [UploadFile('selfie', selfie, 'selfie.jpg')],
     );
-    final (matched, token) = _api.parse(body, (b) {
+    final (matched, token, refresh) = _api.parse(body, (b) {
       final json = asObject(b);
       final matched = json.flag('matched');
-      return (matched, matched ? json.text('access_token') : null);
+      return (
+        matched,
+        matched ? json.text('access_token') : null,
+        matched ? json.nullableText('refresh_token') : null,
+      );
     });
     if (token != null) {
       _loginToken = null;
-      await _api.tokens.save(token);
+      await _api.tokens.save(token, refresh: refresh);
     }
     return matched;
   }

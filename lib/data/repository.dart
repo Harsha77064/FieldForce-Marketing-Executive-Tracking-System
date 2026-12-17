@@ -49,6 +49,10 @@ abstract class Repository {
 
   Future<void> logOut();
 
+  /// The role the server gave at sign-in: "executive" or "team_lead". The
+  /// app opens the matching interface after the face check.
+  String get signedInRole;
+
   // ---- Data for the screens ----
 
   Future<Employee> getEmployee();
