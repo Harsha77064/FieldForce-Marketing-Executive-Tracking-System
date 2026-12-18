@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../face_check.dart';
 import 'api.dart';
 
 class FieldPosition {
@@ -350,16 +351,16 @@ class FieldWorkData extends ChangeNotifier {
     unawaited(_startTracking());
   }
 
-  /// Checks in or out with a fresh selfie and location. The server checks
-  /// the face and saves the shift.
+  /// Checks in or out with a fresh location, and a selfie while the face
+  /// check is on. The server checks them and saves the shift.
   Future<void> recordAttendance({
     required bool checkout,
-    required Uint8List selfie,
+    required Uint8List? selfie,
     required FieldPosition position,
   }) async {
     await ready;
     if (_disposed) return;
-    _validateEvidence(selfie, position);
+    _validateEvidence(selfie, position, selfieNeeded: FaceCheck.required);
     final shift = active;
     if (checkout && shift == null) {
       throw const FieldWorkException('You are already checked out.');
@@ -372,7 +373,7 @@ class FieldWorkData extends ChangeNotifier {
       await api.upload(
         checkout ? '/attendance/check-out' : '/attendance/check-in',
         data: {'geo': position.toServer(), 'shift_id': ?shift?.id},
-        files: [UploadFile('selfie', selfie, 'selfie.jpg')],
+        files: [if (selfie != null) UploadFile('selfie', selfie, 'selfie.jpg')],
       );
     } on ApiException catch (e) {
       throw FieldWorkException(e.message);
@@ -415,8 +416,12 @@ class FieldWorkData extends ChangeNotifier {
     await load();
   }
 
-  void _validateEvidence(Uint8List selfie, FieldPosition position) {
-    if (selfie.isEmpty) {
+  void _validateEvidence(
+    Uint8List? selfie,
+    FieldPosition position, {
+    bool selfieNeeded = true,
+  }) {
+    if (selfieNeeded && (selfie == null || selfie.isEmpty)) {
       throw const FieldWorkException('Capture a selfie to continue.');
     }
     if (!position.isFresh) {

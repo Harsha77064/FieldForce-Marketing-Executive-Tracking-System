@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../face_check.dart';
+
 /// A problem the user can read, such as a wrong password or no connection.
 class ApiException implements Exception {
   const ApiException(this.message, {this.status, this.code});
@@ -212,6 +214,7 @@ class Api {
     if (saved.refresh == null && saved.access == null) return null;
     try {
       final me = await get('/auth/me');
+      if (me is Map) FaceCheck.read(me);
       // "role" is a label such as "Team Lead"; "role_code" is "team_lead".
       return me is Map && me['role_code'] is String
           ? me['role_code'] as String

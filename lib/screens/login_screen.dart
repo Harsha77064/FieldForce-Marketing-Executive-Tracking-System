@@ -1,11 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/repository.dart';
+import '../face_check.dart';
+import '../role_home.dart';
+import '../services/session_store.dart';
 import '../theme/app_theme.dart';
 import '../utils/coming_soon.dart';
 import 'face_check_screen.dart';
 
-/// Sign in, step 1 of 2 (PDF page 1). Step 2 is the face check.
+/// Sign in (PDF page 1). The face check follows when the server asks for it.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -35,8 +38,15 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     try {
       // The server checks the password. (The sample data accepts any.)
-      await Repository.instance.logIn(_idCtrl.text, _passwordCtrl.text);
+      final repository = Repository.instance;
+      await repository.logIn(_idCtrl.text, _passwordCtrl.text);
       if (!mounted) return;
+      if (!FaceCheck.required) {
+        await repository.verifyFace(null); // no selfie: just opens the session
+        SessionStore.instance.employee.value = await repository.getEmployee();
+        if (mounted) AppSession.openSignedIn(Navigator.of(context));
+        return;
+      }
       Navigator.of(context)
           .push(MaterialPageRoute(builder: (_) => const FaceCheckScreen()));
     } catch (e) {
@@ -71,9 +81,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const _Steps(),
-                    const SizedBox(height: 16),
-                    const Text('Employee or Team Lead ID, or mobile'),
+                    const Text('Employee or Team Lead ID, or email'),
                     const SizedBox(height: 6),
                     TextFormField(
                       controller: _idCtrl,
@@ -112,7 +120,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               dimension: 20,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Text('Continue to face check'),
+                          : const Text('Sign in'),
                     ),
                     const SizedBox(height: 14),
                     const _Notice(),
@@ -176,34 +184,6 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// (1) Password ------ (2) Face check
-class _Steps extends StatelessWidget {
-  const _Steps();
-
-  @override
-  Widget build(BuildContext context) {
-    Widget number(String n, Color color) => CircleAvatar(
-      radius: 12,
-      backgroundColor: color,
-      child: Text(n, style: const TextStyle(color: Colors.white, fontSize: 12)),
-    );
-
-    return Row(
-      spacing: 8,
-      children: [
-        number('1', AppColors.primary),
-        const Text('Password', style: TextStyle(fontWeight: FontWeight.w600)),
-        const Expanded(child: Divider(color: AppColors.cardBorder)),
-        number('2', AppColors.cardBorder),
-        const Text(
-          'Face check',
-          style: TextStyle(color: AppColors.textSecondary),
-        ),
-      ],
-    );
-  }
-}
-
 class _Notice extends StatelessWidget {
   const _Notice();
 
@@ -222,8 +202,7 @@ class _Notice extends StatelessWidget {
           Icon(Icons.error_outline, size: 18, color: AppColors.textSecondary),
           Expanded(
             child: Text(
-              'Only the registered employee can sign in: a live face check '
-              'matches you to the photo enrolled by HR. Location is shared '
+              'Use the ID and password your admin gave you. Location is shared '
               'only while you are checked in.',
               style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
             ),

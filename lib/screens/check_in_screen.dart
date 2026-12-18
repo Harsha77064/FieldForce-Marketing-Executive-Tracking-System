@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/repository.dart';
+import '../face_check.dart';
 import '../models/geo_tag.dart';
 import '../services/attendance_store.dart';
 import '../services/device_service.dart';
@@ -9,6 +10,7 @@ import '../widgets/status_chip.dart';
 
 /// Check-in (PDF page 3): map, current location, selfie, big button.
 ///
+/// The selfie is only asked for while the face check is on.
 /// Location and selfie are real. The map is only a drawing.
 class CheckInScreen extends StatefulWidget {
   const CheckInScreen({super.key});
@@ -35,8 +37,9 @@ class _CheckInScreenState extends State<CheckInScreen> with LocationLoader {
 
     final location = geo;
     if (location != null && mounted) {
-      final selfie = await takePhoto(context, selfie: true);
-      if (selfie != null && mounted) {
+      final needed = FaceCheck.required;
+      final selfie = needed ? await takePhoto(context, selfie: true) : null;
+      if ((!needed || selfie != null) && mounted) {
         final navigator = Navigator.of(context);
         final messenger = ScaffoldMessenger.of(context);
         try {
@@ -71,7 +74,7 @@ class _CheckInScreenState extends State<CheckInScreen> with LocationLoader {
               spacing: 12,
               children: [
                 _LocationCard(geo: geo, error: locationError),
-                const _SelfieCard(),
+                if (FaceCheck.required) const _SelfieCard(),
               ],
             ),
           ),
@@ -96,7 +99,9 @@ class _CheckInScreenState extends State<CheckInScreen> with LocationLoader {
                     : Text(
                         failed
                             ? 'Try location again'
-                            : 'Take selfie & check in',
+                            : FaceCheck.required
+                            ? 'Take selfie & check in'
+                            : 'Check in',
                       ),
               ),
               const SizedBox(height: 10),

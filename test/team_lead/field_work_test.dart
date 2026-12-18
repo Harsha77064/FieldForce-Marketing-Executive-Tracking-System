@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fieldforce/face_check.dart';
 import 'package:fieldforce/team_lead/field_work_data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -109,6 +110,24 @@ void main() {
       expect(location.cancellations, 1);
     },
   );
+
+  test('with the face check off, check-in needs only the location', () async {
+    FaceCheck.required = false;
+    addTearDown(() => FaceCheck.required = true);
+    final backend = FakeBackend();
+    backend.routes['POST /attendance/check-in'] = (_) => {'status': 'present'};
+    final data = FieldWorkData(backend.api(), location: _FakeLocation());
+    addTearDown(data.dispose);
+    await data.ready;
+    await data.recordAttendance(
+      checkout: false,
+      selfie: null,
+      position: FieldPosition(17.42, 78.45, 15, DateTime.now()),
+    );
+    final body = backend.calls('POST', '/attendance/check-in').single.body;
+    expect(body, contains('"latitude":17.42'));
+    expect(body, isNot(contains('name="selfie"')));
+  });
 
   test('a server refusal is shown and the shift stays as it was', () async {
     final backend = FakeBackend();

@@ -44,8 +44,8 @@ abstract class Repository {
   Future<void> logIn(String login, String password);
 
   /// Step 2: send the selfie. true = the face matches; the employee is now
-  /// logged in.
-  Future<bool> verifyFace(Uint8List selfie);
+  /// logged in. Without a selfie when the server has the face check off.
+  Future<bool> verifyFace(Uint8List? selfie);
 
   Future<void> logOut();
 
@@ -71,7 +71,7 @@ abstract class Repository {
   Future<AttendanceMonth> getAttendance(DateTime month);
 
   Future<AttendanceDay> checkIn({
-    required Uint8List selfie,
+    required Uint8List? selfie,
     required GeoTag geo,
   });
 

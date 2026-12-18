@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../face_check.dart';
 import 'face_camera.dart';
 import 'field_work_data.dart';
 import 'models.dart';
@@ -230,7 +231,10 @@ class _FieldEvidencePageState extends State<_FieldEvidencePage> {
   bool _saving = false;
 
   bool get _visit => widget.task == _EvidenceTask.visit;
-  bool get _faceCheckComplete => _selfie != null;
+
+  /// A visit always needs its photo; attendance only while the face check is on.
+  bool get _needsSelfie => _visit || FaceCheck.required;
+  bool get _faceCheckComplete => !_needsSelfie || _selfie != null;
 
   @override
   void dispose() {
@@ -266,11 +270,11 @@ class _FieldEvidencePageState extends State<_FieldEvidencePage> {
       return;
     }
     if (_visit && !_form.currentState!.validate()) return;
-    final selfie = _selfie!;
+    final selfie = _selfie;
     final position = _position!;
     setState(() => _saving = true);
     try {
-      if (_visit) {
+      if (_visit && selfie != null) {
         await widget.data.recordVisit(
           outlet: _outlet.text,
           type: _type,
@@ -333,34 +337,35 @@ class _FieldEvidencePageState extends State<_FieldEvidencePage> {
                     : null,
               ),
             ],
-            Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  title(
-                    _visit ? 'Visit selfie' : 'Face verification',
-                    size: 15,
-                  ),
-                  const SizedBox(height: 5),
-                  Caption(
-                    _visit
-                        ? 'Capture a live selfie at the visit site. It is sent with the visit.'
-                        : 'Capture a live selfie. The server checks it against your enrolled photo.',
-                  ),
-                  const SizedBox(height: 11),
-                  FaceCamera(
-                    onPhotoChanged: (photo) => setState(() {
-                      _selfie = photo;
-                      _position = null;
-                      _gpsError = null;
-                    }),
-                    capturedLabel: _visit
-                        ? 'Visit selfie attached.'
-                        : 'Attendance selfie captured.',
-                  ),
-                ],
+            if (_needsSelfie)
+              Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    title(
+                      _visit ? 'Visit selfie' : 'Face verification',
+                      size: 15,
+                    ),
+                    const SizedBox(height: 5),
+                    Caption(
+                      _visit
+                          ? 'Capture a live selfie at the visit site. It is sent with the visit.'
+                          : 'Capture a live selfie. The server checks it against your enrolled photo.',
+                    ),
+                    const SizedBox(height: 11),
+                    FaceCamera(
+                      onPhotoChanged: (photo) => setState(() {
+                        _selfie = photo;
+                        _position = null;
+                        _gpsError = null;
+                      }),
+                      capturedLabel: _visit
+                          ? 'Visit selfie attached.'
+                          : 'Attendance selfie captured.',
+                    ),
+                  ],
+                ),
               ),
-            ),
             Panel(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

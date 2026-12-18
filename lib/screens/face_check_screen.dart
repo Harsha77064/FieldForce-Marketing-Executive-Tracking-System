@@ -7,7 +7,6 @@ import '../role_home.dart';
 import '../services/device_service.dart';
 import '../services/session_store.dart';
 import '../theme/app_theme.dart';
-import 'main_shell.dart';
 
 enum _Scan { ready, checking, matched, failed }
 
@@ -54,19 +53,7 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
     }
   }
 
-  void _openApp() {
-    final role = Repository.instance.signedInRole;
-    // Without a server there is only the employee interface.
-    if (AppSession.teamLeadApi == null) {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const MainShell()),
-        (route) => false,
-      );
-      return;
-    }
-    // Team Lead or employee interface, by the role the server gave.
-    AppSession.openHome(role);
-  }
+  void _openApp() => AppSession.openSignedIn(Navigator.of(context));
 
   @override
   Widget build(BuildContext context) {

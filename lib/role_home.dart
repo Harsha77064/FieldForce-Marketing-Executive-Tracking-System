@@ -43,6 +43,19 @@ class AppSession {
     return const MainShell();
   }
 
+  /// Opens the interface for the user who just signed in. Without a server
+  /// there is only the employee interface.
+  static void openSignedIn(NavigatorState navigator) {
+    if (teamLeadApi != null) {
+      openHome(Repository.instance.signedInRole);
+      return;
+    }
+    navigator.pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const MainShell()),
+      (_) => false,
+    );
+  }
+
   /// Opens the interface for [role] and removes the sign-in screens, so
   /// "back" can't return to them.
   static void openHome(String signedIn) {

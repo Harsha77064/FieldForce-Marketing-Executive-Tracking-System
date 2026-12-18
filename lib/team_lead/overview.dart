@@ -673,7 +673,7 @@ class _EmployeePageState extends State<EmployeePage> {
                   'Checked in',
                   employee.checkIn == null
                       ? employee.summary
-                      : '${employee.checkIn} · selfie verified',
+                      : '${employee.checkIn} · GPS verified',
                 ),
                 TextRow(
                   'Last location',

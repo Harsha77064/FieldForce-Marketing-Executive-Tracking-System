@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../face_check.dart';
 import '../models/attendance.dart';
 import '../models/employee.dart';
 import '../models/geo_tag.dart';
@@ -45,12 +46,13 @@ class ApiRepository implements Repository {
     if (role == 'admin') {
       throw const ApiException('Admins sign in on the admin dashboard.');
     }
+    FaceCheck.read(asObject(body).raw);
     _loginToken = token;
     signedInRole = role;
   }
 
   @override
-  Future<bool> verifyFace(Uint8List selfie) async {
+  Future<bool> verifyFace(Uint8List? selfie) async {
     final loginToken = _loginToken;
     if (loginToken == null) {
       throw const ApiException('Please enter your password again.');
@@ -59,7 +61,7 @@ class ApiRepository implements Repository {
       'POST',
       '/auth/face',
       fields: {'login_token': loginToken},
-      files: [UploadFile('selfie', selfie, 'selfie.jpg')],
+      files: [if (selfie != null) UploadFile('selfie', selfie, 'selfie.jpg')],
     );
     final (matched, token, refresh) = _api.parse(body, (b) {
       final json = asObject(b);
@@ -93,7 +95,11 @@ class ApiRepository implements Repository {
 
   @override
   Future<Employee> getEmployee() async =>
-      _api.parse(await _api.get('/me'), (b) => Employee.fromJson(asObject(b)));
+      _api.parse(await _api.get('/me'), (b) {
+        final json = asObject(b);
+        FaceCheck.read(json.raw);
+        return Employee.fromJson(json);
+      });
 
   @override
   Future<HomeSummary> getHomeSummary() async => _api.parse(
@@ -134,14 +140,14 @@ class ApiRepository implements Repository {
 
   @override
   Future<AttendanceDay> checkIn({
-    required Uint8List selfie,
+    required Uint8List? selfie,
     required GeoTag geo,
   }) async => _api.parse(
     await _api.upload(
       'POST',
       '/attendance/check-in',
       data: {'geo': geo.toJson()},
-      files: [UploadFile('selfie', selfie, 'selfie.jpg')],
+      files: [if (selfie != null) UploadFile('selfie', selfie, 'selfie.jpg')],
     ),
     (b) => AttendanceDay.fromJson(asObject(b)),
   );

@@ -273,7 +273,7 @@ void main() {
     await tester.pumpAndSettle(); // checks for a saved session first
 
     // An empty password is refused
-    final next = find.text('Continue to face check');
+    final next = find.text('Sign in');
     await tester.ensureVisible(next);
     await tester.tap(next);
     await tester.pumpAndSettle();

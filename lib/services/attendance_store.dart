@@ -21,7 +21,10 @@ class AttendanceStore {
   final changes = ValueNotifier(0);
 
   /// Throws an ApiException if the server refuses or can't be reached.
-  Future<void> checkIn({required Uint8List selfie, required GeoTag geo}) async {
+  Future<void> checkIn({
+    required Uint8List? selfie,
+    required GeoTag geo,
+  }) async {
     today.set(await Repository.instance.checkIn(selfie: selfie, geo: geo));
     changes.value++;
   }

@@ -42,7 +42,7 @@ class SampleRepository implements Repository {
   }
 
   @override
-  Future<bool> verifyFace(Uint8List selfie) async {
+  Future<bool> verifyFace(Uint8List? selfie) async {
     await _wait();
     return faceMatches;
   }
@@ -194,7 +194,7 @@ class SampleRepository implements Repository {
 
   @override
   Future<AttendanceDay> checkIn({
-    required Uint8List selfie,
+    required Uint8List? selfie,
     required GeoTag geo,
   }) async {
     await _wait();
